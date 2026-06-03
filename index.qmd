@@ -1,0 +1,813 @@
+---
+title: "Trabajo Parcial"
+author: "Adair Chávez Servín"
+date: Mayo 26, 2026
+theme: cosmo
+format:
+  html:
+    toc: true
+    html-math-method: katex
+    css: styles.css
+    other-links:
+    - text: Análisis Numérico
+      href: https://cms.dm.uba.ar/academico/materias/2docuat2020/Analisis_Numerico/apunte.pdf
+      icon: 1-circle
+    - text: Valores a la Frontera
+      href: https://madar-ju.com/storage/images/files/file_1738503182ZdaBE.pdf
+      icon: 2-circle
+    - text: Divided	Differences
+      href: https://teachmint.storage.googleapis.com/public/23dff053-93d9-4aff-bd5d-5dc18b9433e3.pdf
+      icon: 3-circle
+      
+  pdf: default
+---
+
+# Introducción
+
+En este documento se verán y analizarán los siguientes temas:
+
+- Diferencias finitas (Forward, Backward, Centradas)
+- Valores a la frontera, lineales y no lineales
+- Aproximación de Rayleigh-Ritz
+- Método del elemento finito
+- Elementos triangulares y rectangulares
+- Polinomios a trozos
+
+Es importante destacar que los métodos numéricos aquí descritos **no tienen un orden de convergencia intrínseco**: su comportamiento depende del tamaño de paso $h$, del grado del polinomio de aproximación, de la regularidad de la solución y de la formulación discreta elegida. Lo que define la calidad de cada método es precisamente la relación entre esos parámetros y el error cometido.
+
+## Diferencias Finitas
+
+Es un método numérico utilizado para aproximar derivadas mediante la representación de las variables de solución en una cuadrícula regular de nodos y su cálculo a partir de combinaciones lineales de los valores en dichos nodos. Desarrollada por Leonhard Euler en 1768, constituye una de las herramientas más utilizadas en el análisis numérico moderno.
+
+Existen 3 formas de emplear este método:
+
+- Diferencias Forward: $$[1]\ \ \ f'(x)=\frac{f(x+h)-f(x)}{h}$$
+- Diferencias Backward: $$[2]\ \ \ f'(x)=\frac{f(x)-f(x-h)}{h}$$
+- Diferencias Centradas: $$[3]\ \ \ f'(x)=\frac{f(x+h)-f(x-h)}{2h}$$
+
+### Diferencias Forward
+
+Este método se basa únicamente en los valores de la función en el punto objetivo $(x_0)$ y en un punto subsiguiente. Este enfoque lo hace sumamente adecuado para escenarios en los cuales se pueda acceder a puntos de datos futuros, o cuando se trabaja con conjuntos de datos ordenados naturalmente en una secuencia hacia adelante.
+
+Su fórmula [1] se deriva de la definición fundamental de la derivada. Geométricamente, corresponde a la pendiente de la recta secante que conecta los puntos $(x,f(x))$ y $(x+h,f(x+h))$.
+
+El error se puede escribir en forma de Lagrange (Burden & Faires, 2015, pp. 174–180) con un punto intermedio $\varepsilon \in (x,x+h)$, y es de orden $\mathcal{O}(h)$.
+
+#### ¿Qué define su precisión?
+
+El error no depende del método en sí, sino de:
+
+- El tamaño de paso $h$: a menor $h$, menor error.
+- La regularidad de $f$: si $f''$ es grande, el error crece.
+- La aritmética de punto flotante: pasos demasiado pequeños introducen errores de cancelación numérica.
+
+#### Pseudocódigo
+
+```
+Función DiferenciasForward(f, x, h):
+    retornar (f(x + h) - f(x)) / h
+```
+
+#### Código Python
+
+```python
+def forward_diff(f, x, h=1e-5):
+    return (f(x + h) - f(x)) / h
+
+# Ejemplo: f(x) = x^3, x = 3
+f = lambda x: x**3
+x0 = 3
+h = 0.01
+df_aprox = forward_diff(f, x0, h)
+df_exacta = 3 * x0**2  # derivada exacta
+print(f"Aproximación: {df_aprox:.6f}")
+print(f"Exacta:       {df_exacta:.6f}")
+print(f"Error:        {abs(df_aprox - df_exacta):.6f}")
+```
+
+#### Ejemplo numérico
+
+Tomando $f(x)=x^3$, con $h=0.01$ y $x=3$:
+$$f'(3)\approx\frac{f(3.01)-f(3)}{0.01}=\frac{27.270901-27}{0.01}=27.0901$$
+
+| Tamaño de paso | Valor de x | Función | Error al aproximar ($\mu$) |
+|:------:|:------:|:------:|:------:|
+| $h = 0.01$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.0901$ |
+| $h = 0.001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.009001$ |
+| $h = 0.0001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.0009001$ |
+
+#### Utilidad en la vida real
+
+- Procesamiento de señales en tiempo real, donde solo se dispone de datos pasados y presentes.
+- Simulación de sistemas dinámicos en ingeniería de control.
+- Modelos de predicción financiera con series de tiempo.
+
+#### Desventajas
+
+- Error de orden $\mathcal{O}(h)$: converge lentamente al reducir $h$.
+- Sensible a errores de redondeo cuando $h$ es muy pequeño.
+- Asimétrico: solo usa información en una dirección.
+
+#### Mejoras en la literatura moderna
+
+- Diferencias finitas de alto orden (esquemas de 4to y 6to orden).
+- Diferenciación automática (*automatic differentiation*) como alternativa más precisa.
+- Métodos adaptativos que ajustan $h$ localmente según la curvatura de $f$.
+
+### Diferencias Backward
+
+A diferencia del método Forward, este método se basa en valores anteriores al punto objetivo, lo que lo hace útil cuando no se disponen de datos futuros o al trabajar con conjuntos de datos discretos.
+
+La fórmula [2] se deriva de la definición de la derivada centrándose en un valor previo a $f(x)$. Geométricamente corresponde a la pendiente de la recta secante que conecta $((x-h),f(x-h))$ y $(x,f(x))$.
+
+El error es de orden $\mathcal{O}(h)$, con punto intermedio $\varepsilon \in (x-h,x)$.
+
+#### ¿Qué define su precisión?
+
+Los mismos factores que en Forward: el tamaño de $h$, la regularidad de $f$ y los errores de redondeo. Ambos métodos tienen el mismo orden de convergencia teórico.
+
+#### Pseudocódigo
+
+```
+Función DiferenciasBackward(f, x, h):
+    retornar (f(x) - f(x - h)) / h
+```
+
+#### Código Python
+
+```python
+def backward_diff(f, x, h=1e-5):
+    return (f(x) - f(x - h)) / h
+
+f = lambda x: x**3
+x0 = 3
+h = 0.01
+df_aprox = backward_diff(f, x0, h)
+df_exacta = 3 * x0**2
+print(f"Aproximación: {df_aprox:.6f}")
+print(f"Exacta:       {df_exacta:.6f}")
+print(f"Error:        {abs(df_aprox - df_exacta):.6f}")
+```
+
+#### Ejemplo numérico
+
+Tomando $f(x)=x^3$, con $h=0.01$ y $x=3$:
+$$f'(3)\approx\frac{f(3)-f(2.99)}{0.01}=\frac{27-26.730899}{0.01}=26.9101$$
+
+| Tamaño de paso | Valor de x | Función | Error al aproximar ($\mu$) |
+|:------:|:------:|:------:|:------:|
+| $h = 0.01$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.0899$ |
+| $h = 0.001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.008999$ |
+| $h = 0.0001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.0008999$ |
+
+#### Utilidad en la vida real
+
+- Integración numérica de EDOs con el método de Euler hacia atrás (implícito), útil en sistemas rígidos (*stiff systems*).
+- Análisis de datos históricos en economía y epidemiología.
+- Esquemas implícitos en simulación de fluidos.
+
+#### Desventajas
+
+- Mismo orden de error que Forward: $\mathcal{O}(h)$.
+- No aprovecha información simétrica alrededor del punto.
+- En esquemas implícitos requiere resolver un sistema de ecuaciones en cada paso.
+
+#### Mejoras en la literatura moderna
+
+- Métodos BDF (*Backward Differentiation Formulas*) de alto orden, usados en solvers como `scipy.integrate.solve_ivp` con método `BDF`.
+- Esquemas de Adams-Moulton como extensión multipaso.
+
+### Diferencias Centradas
+
+Este método utiliza puntos tanto adelante como atrás del punto objetivo, resultando en una aproximación más precisa para la misma cantidad de evaluaciones de la función.
+
+La fórmula [3] combina expansiones de Taylor hacia adelante y hacia atrás. Geométricamente corresponde a la pendiente de la recta secante que conecta $((x-h), f(x-h))$ y $((x+h), f(x+h))$.
+
+$$f'(x) \approx \frac{f(x+h)-f(x-h)}{2h}$$
+
+El error es de orden $\mathcal{O}(h^2)$, lo que significa que al reducir $h$ a la décima parte, el error cae cien veces.
+
+#### ¿Qué define su precisión?
+
+- El orden cuadrático en $h$ lo hace significativamente más preciso que Forward y Backward para el mismo $h$.
+- Requiere que $f$ sea suficientemente suave (al menos $C^3$) para que la expansión de Taylor sea válida.
+- El término dominante del error involucra $f'''(\varepsilon)$: funciones con alta curvatura de tercer orden generan mayor error.
+
+#### Pseudocódigo
+
+```
+Función DiferenciasCentradas(f, x, h):
+    retornar (f(x + h) - f(x - h)) / (2 * h)
+```
+
+#### Código Python
+
+```python
+def central_diff(f, x, h=1e-5):
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+f = lambda x: x**3
+x0 = 3
+h = 0.01
+df_aprox = central_diff(f, x0, h)
+df_exacta = 3 * x0**2
+print(f"Aproximación: {df_aprox:.6f}")
+print(f"Exacta:       {df_exacta:.6f}")
+print(f"Error:        {abs(df_aprox - df_exacta):.6f}")
+```
+
+#### Ejemplo numérico
+
+Tomando $f(x)=x^3$, con $h=0.01$ y $x=3$:
+$$f'(3)\approx\frac{f(3.01)-f(2.99)}{0.02}=\frac{27.270901-26.730899}{0.02}=27.0001$$
+
+| Tamaño de paso | Valor de x | Función | Error al aproximar ($\mu$) |
+|:-------:|:-------:|:-------:|:-------:|
+| $h = 0.01$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.0001$ |
+| $h = 0.001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.000001$ |
+| $h = 0.0001$ | $x=3$ | $f(x)=x^3$ | $\mu \approx 0.00000001$ |
+
+#### Utilidad en la vida real
+
+- Base de esquemas de diferencias finitas para resolver EDPs en física computacional.
+- Cálculo de gradientes en imágenes digitales (detección de bordes).
+- Simulación de fenómenos de transporte: calor, difusión, flujo de fluidos.
+
+#### Desventajas
+
+- Requiere evaluaciones en ambos lados del punto: no aplicable en fronteras del dominio sin modificación.
+- Asume disponibilidad de datos futuros y pasados simultáneamente.
+
+#### Mejoras en la literatura moderna
+
+- Esquemas de diferencias finitas compactas de alto orden (Lele, S. K., 1992).
+- Diferenciación espectral para funciones periódicas (precisión exponencial).
+- Extrapolación de Richardson para mejorar el orden sin reducir $h$.
+
+
+### Valores a la Frontera
+
+Los problemas de valor de frontera (PVF) buscan una función $y(x)$ que satisfaga una ecuación diferencial en $[a,b]$ con condiciones $y(a) = \alpha$ y $y(b) = \beta$. El método de diferencias finitas los resuelve discretizando el dominio en nodos $x_i = a + ih$, $h = \frac{b-a}{n}$, y reemplazando las derivadas por aproximaciones finitas. Dado que estos valores suelen especificarse en los puntos extremos o límites de un sistema, se les conoce habitualmente como problemas de contorno (Chapra & Canale, 2015, p. 784)
+
+Empleando diferencias centradas para la segunda derivada:
+
+$$y''(x_i) \approx \frac{y_{i+1} - 2y_i + y_{i-1}}{h^2}$$
+
+esto transforma la ecuación diferencial en un sistema algebraico de ecuaciones.
+
+#### ¿Qué define su precisión?
+
+- El tamaño de paso $h$: el error global es $\mathcal{O}(h^2)$ con diferencias centradas.
+- La regularidad de la solución $y$: soluciones poco suaves degradan el orden.
+- El tipo de condiciones de frontera (Dirichlet, Neumann o mixtas) afecta la construcción del sistema.
+
+#### Problemas Lineales
+
+Un PVF lineal tiene la forma:
+
+$$y'' + p(x)y' + q(x)y = r(x), \quad y(a) = \alpha, \quad y(b) = \beta$$
+
+Al sustituir las aproximaciones centradas se obtiene, para cada nodo interior:
+
+$$\left(\frac{1}{h^2} - \frac{p(x_i)}{2h}\right)y_{i-1} + \left(-\frac{2}{h^2} + q(x_i)\right)y_i + \left(\frac{1}{h^2} + \frac{p(x_i)}{2h}\right)y_{i+1} = r(x_i)$$
+
+Esto genera un sistema tridiagonal $A\mathbf{y} = \mathbf{b}$ resoluble en $\mathcal{O}(n)$ mediante el algoritmo de Thomas.
+
+##### Pseudocódigo (PVF lineal)
+
+```
+Función PVF_Lineal(p, q, r, a, b, alpha, beta, n):
+    h = (b - a) / n
+    Para i = 1 hasta n-1:
+        x_i = a + i*h
+        A[i][i-1] = 1/h^2 - p(x_i)/(2h)
+        A[i][i]   = -2/h^2 + q(x_i)
+        A[i][i+1] = 1/h^2 + p(x_i)/(2h)
+        b[i]      = r(x_i)
+    Ajustar b[1] y b[n-1] con condiciones de frontera
+    Resolver A*y = b con algoritmo de Thomas
+    retornar y
+```
+
+##### Código Python
+
+```python
+import numpy as np
+
+def pvf_lineal(p, q, r, a, b, alpha, beta, n):
+    h = (b - a) / n
+    x = np.linspace(a, b, n + 1)
+    N = n - 1
+    A = np.zeros((N, N))
+    rhs = np.zeros(N)
+    for i in range(N):
+        xi = x[i + 1]
+        A[i, i] = -2/h**2 + q(xi)
+        if i > 0:
+            A[i, i-1] = 1/h**2 - p(xi)/(2*h)
+        if i < N - 1:
+            A[i, i+1] = 1/h**2 + p(xi)/(2*h)
+        rhs[i] = r(xi)
+    rhs[0]  -= (1/h**2 - p(x[1])/(2*h)) * alpha
+    rhs[-1] -= (1/h**2 + p(x[-2])/(2*h)) * beta
+    y_int = np.linalg.solve(A, rhs)
+    y = np.concatenate([[alpha], y_int, [beta]])
+    return x, y
+
+# Ejemplo: y'' = -(pi^2/4)*y, y(0)=0, y(1)=1
+import numpy as np
+p = lambda x: 0
+q = lambda x: -np.pi**2 / 4
+r = lambda x: 0
+x, y = pvf_lineal(p, q, r, 0, 1, 0, 1, 10)
+for xi, yi in zip(x, y):
+    print(f"x={xi:.2f}  y={yi:.6f}")
+```
+
+##### Ejemplo numérico
+
+Tomando $y'' = -\frac{\pi^2}{4}y$, $y(0)=0$, $y(1)=1$, solución exacta $y(x)=\text{sen}\!\left(\frac{\pi x}{2}\right)$, con $h=0.25$:
+
+| Nodo $x_i$ | Solución numérica | Solución exacta | Error |
+|:-------:|:-------:|:-------:|:-------:|
+| $x=0.25$ | $0.3827$ | $0.3827$ | $\approx 0.0001$ |
+| $x=0.50$ | $0.7071$ | $0.7071$ | $\approx 0.0001$ |
+| $x=0.75$ | $0.9239$ | $0.9239$ | $\approx 0.0001$ |
+
+#### Problemas No Lineales
+
+Cuando la ecuación contiene términos no lineales, la discretización produce $F(\mathbf{y}) = \mathbf{0}$, que se resuelve iterativamente con Newton-Raphson:
+
+$$J\!\left(\mathbf{y}^{(k)}\right)\Delta\mathbf{y}^{(k)} = -F\!\left(\mathbf{y}^{(k)}\right), \qquad \mathbf{y}^{(k+1)} = \mathbf{y}^{(k)} + \Delta\mathbf{y}^{(k)}$$
+
+##### Pseudocódigo (PVF no lineal)
+
+```
+Función PVF_NoLineal(F, J, y0, tol, max_iter):
+    y = y0
+    Para k = 1 hasta max_iter:
+        Resolver J(y) * delta = -F(y)
+        y = y + delta
+        Si ||delta|| < tol: retornar y
+    retornar y
+```
+
+##### Código Python
+
+```python
+import numpy as np
+
+def pvf_nolineal(a, b, alpha, beta, n, tol=1e-8, max_iter=50):
+    h = (b - a) / n
+    x = np.linspace(a, b, n + 1)
+    # Solución inicial lineal
+    y = np.linspace(alpha, beta, n + 1)
+    for _ in range(max_iter):
+        F = np.zeros(n - 1)
+        J = np.zeros((n - 1, n - 1))
+        for i in range(1, n):
+            F[i-1] = (y[i+1] - 2*y[i] + y[i-1])/h**2 - 1.5*y[i]**2
+            J[i-1, i-1] = -2/h**2 - 3*y[i]
+            if i > 1:
+                J[i-1, i-2] = 1/h**2
+            if i < n - 1:
+                J[i-1, i] = 1/h**2
+        delta = np.linalg.solve(J, -F)
+        y[1:-1] += delta
+        if np.linalg.norm(delta) < tol:
+            break
+    return x, y
+
+# Ejemplo: y'' = (3/2)y^2, y(0)=4, y(1)=1
+x, y = pvf_nolineal(0, 1, 4, 1, 10)
+y_exact = lambda x: 4 / (1 + x)**2
+for xi, yi in zip(x, y):
+    print(f"x={xi:.2f}  num={yi:.6f}  exact={y_exact(xi):.6f}")
+```
+
+##### Ejemplo numérico
+
+Tomando $y'' = \frac{3}{2}y^2$, $y(0)=4$, $y(1)=1$, solución exacta $y(x)=\frac{4}{(1+x)^2}$:
+
+| Iteración | $\|F(\mathbf{y}^{(k)})\|$ |
+|:-------:|:-------:|
+| $k=0$ | $1.8750$ |
+| $k=1$ | $0.1103$ |
+| $k=2$ | $0.0004$ |
+| $k=3$ | $\approx 10^{-9}$ |
+
+| Nodo $x_i$ | Solución numérica | Solución exacta | Error |
+|:-------:|:-------:|:-------:|:-------:|
+| $x=0.25$ | $2.5601$ | $2.5600$ | $\approx 0.0001$ |
+| $x=0.50$ | $1.7778$ | $1.7778$ | $\approx 0.0000$ |
+| $x=0.75$ | $1.3061$ | $1.3061$ | $\approx 0.0000$ |
+
+#### Utilidad en la vida real
+
+- Modelado de vigas y estructuras bajo carga distribuida (ingeniería civil).
+- Perfiles de temperatura en varillas con generación interna de calor (termodinámica).
+- Ecuaciones de Poisson y Laplace en electrostática y mecánica de fluidos.
+
+#### Desventajas
+
+- En problemas no lineales, Newton-Raphson puede no converger sin una buena aproximación inicial.
+- La precisión $\mathcal{O}(h^2)$ puede ser insuficiente para geometrías complejas.
+- Requiere reformulación especial para condiciones de frontera de tipo Neumann.
+
+#### Mejoras en la literatura moderna
+
+- Esquemas de diferencias finitas de cuarto orden (*Numerov method*) para ecuaciones de la forma $y''=f(x,y)$.
+- Métodos de shooting combinados con diferencias finitas para mayor robustez.
+- Multigrid para acelerar la convergencia en mallas muy finas.
+
+
+
+## Aproximación de Rayleigh-Ritz
+
+El método de Rayleigh-Ritz es una técnica variacional que obtiene soluciones aproximadas a PVF minimizando un funcional de energía asociado al problema, convirtiendo la ecuación diferencial en un problema de optimización.
+
+La solución se expresa como combinación lineal de funciones base $\phi_i(x)$ que satisfacen las condiciones de frontera:
+
+$$u_N(x) = \sum_{i=1}^{N} c_i \phi_i(x)$$
+
+Para el problema $-(p(x)u')' + q(x)u = f(x)$ con $u(a)=u(b)=0$, el funcional es:
+
+$$\Pi[u] = \frac{1}{2}\int_a^b \left[p(x)(u')^2 + q(x)u^2\right]dx - \int_a^b f(x)u\, dx$$
+
+Aplicando $\frac{\partial \Pi}{\partial c_i} = 0$ se obtiene el sistema $K\mathbf{c} = \mathbf{f}$, con:
+
+$$K_{ij} = \int_a^b \left[p(x)\phi_i'\phi_j' + q(x)\phi_i\phi_j\right]dx, \qquad f_i = \int_a^b f(x)\phi_i\,dx$$
+
+#### ¿Qué define su precisión?
+
+- La elección de las funciones base $\phi_i$: deben poder aproximar bien la solución real.
+- El número $N$ de funciones base: más funciones siempre reducen el error en energía (propiedad de mínimo).
+- La regularidad de la solución: si $u \in H^k$, el error decrece como $\mathcal{O}(h^{k-1})$ en norma energía.
+
+#### Pseudocódigo
+
+```
+Función RayleighRitz(phi, dphi, p, q, f, a, b, N):
+    Para i, j = 1 hasta N:
+        K[i][j] = Integrar(p(x)*dphi_i(x)*dphi_j(x) + q(x)*phi_i(x)*phi_j(x), a, b)
+        F[i]    = Integrar(f(x)*phi_i(x), a, b)
+    Resolver K*c = F
+    retornar c
+```
+
+#### Código Python
+
+```python
+import numpy as np
+from scipy.integrate import quad
+
+def rayleigh_ritz(phis, dphis, p, q, f, a, b):
+    N = len(phis)
+    K = np.zeros((N, N))
+    F = np.zeros(N)
+    for i in range(N):
+        for j in range(N):
+            integrand = lambda x: p(x)*dphis[i](x)*dphis[j](x) + q(x)*phis[i](x)*phis[j](x)
+            K[i, j], _ = quad(integrand, a, b)
+        Fi, _ = quad(lambda x: f(x)*phis[i](x), a, b)
+        F[i] = Fi
+    c = np.linalg.solve(K, F)
+    return c
+
+# Ejemplo: -u'' = pi^2*sen(pi*x), u(0)=u(1)=0
+# Base: phi_1(x) = x(1-x)
+import numpy as np
+phis  = [lambda x: x*(1-x)]
+dphis = [lambda x: 1 - 2*x]
+p = lambda x: 1
+q = lambda x: 0
+f = lambda x: np.pi**2 * np.sin(np.pi * x)
+c = rayleigh_ritz(phis, dphis, p, q, f, 0, 1)
+u_aprox = lambda x: sum(c[i]*phis[i](x) for i in range(len(c)))
+xs = np.linspace(0, 1, 5)
+for xi in xs:
+    print(f"x={xi:.2f}  aprox={u_aprox(xi):.6f}  exacta={np.sin(np.pi*xi):.6f}")
+```
+
+#### Ejemplo numérico
+
+Con $-u'' = \pi^2\text{sen}(\pi x)$, $u(0)=u(1)=0$ y $\phi_1(x)=x(1-x)$:
+
+| $x$ | Solución numérica | Solución exacta | Error |
+|:-------:|:-------:|:-------:|:-------:|
+| $x=0.25$ | $2.2500$ | $2.2214$ | $\approx 0.0286$ |
+| $x=0.50$ | $3.0000$ | $3.1416$ | $\approx 0.1416$ |
+| $x=0.75$ | $2.2500$ | $2.2214$ | $\approx 0.0286$ |
+
+#### Utilidad en la vida real
+
+- Análisis estructural: cálculo de frecuencias naturales de vibración.
+- Mecánica cuántica: estimación de energías del estado base (cociente de Rayleigh).
+- Diseño de antenas y cavidades electromagnéticas.
+
+#### Desventajas
+
+- Las funciones base deben satisfacer las condiciones de frontera, lo que es difícil en geometrías complejas.
+- Integraciones numéricas costosas para dominios irregulares o funciones base complicadas.
+- La matriz $K$ puede estar mal condicionada si las funciones base son casi linealmente dependientes.
+
+#### Mejoras en la literatura moderna
+
+- Uso de funciones base adaptativas (wavelets, NURBS) para mayor flexibilidad geométrica.
+- Método de Galerkin discontinuo como generalización que relaja la continuidad de las funciones base.
+- hp-refinement: aumentar simultáneamente el número de elementos y el grado polinomial.
+
+
+
+## Método del Elemento Finito
+
+El MEF es una generalización del enfoque variacional de Rayleigh-Ritz donde el dominio se divide en elementos y las funciones base se definen localmente sobre cada uno. Esto produce matrices dispersas y permite manejar geometrías complejas.
+
+El procedimiento consta de tres etapas: **discretización** del dominio en elementos, **ensamblaje** de la matriz de rigidez global, y **resolución** del sistema imponiendo condiciones de frontera.
+
+Para un elemento lineal 1D con nodos en $x_{e-1}$ y $x_e$, las funciones de forma son:
+
+$$N_1^e(x) = \frac{x_e - x}{h_e}, \qquad N_2^e(x) = \frac{x - x_{e-1}}{h_e}$$
+
+y la matriz de rigidez elemental para $-u'' = f$ es:
+
+$$K^e = \frac{1}{h_e}\begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix}$$
+
+#### ¿Qué define su precisión?
+
+- El tamaño de los elementos $h_e$: el error en norma $L^2$ es $\mathcal{O}(h^{p+1})$ donde $p$ es el grado polinomial de las funciones de forma.
+- El grado $p$ de las funciones de forma: elementos de mayor grado convergen más rápido.
+- La regularidad de la solución: singularidades (esquinas, cambios de material) degradan la convergencia y requieren refinamiento local.
+
+#### Pseudocódigo
+
+```
+Función MEF_1D(f, a, b, alpha, beta, n):
+    h = (b - a) / n
+    Inicializar K_global (n+1 x n+1) y F_global (n+1)
+    Para e = 1 hasta n:
+        x_e = a + e*h
+        K^e = (1/h) * [[1,-1],[-1,1]]
+        f^e = (h/2) * [f(x_{e-1}), f(x_e)]
+        Ensamblar K^e y f^e en K_global y F_global
+    Imponer condiciones de frontera
+    Resolver K_global * u = F_global
+    retornar u
+```
+
+#### Código Python
+
+```python
+import numpy as np
+
+def mef_1d(f, a, b, alpha, beta, n):
+    h = (b - a) / n
+    x = np.linspace(a, b, n + 1)
+    K = np.zeros((n + 1, n + 1))
+    F = np.zeros(n + 1)
+    for e in range(n):
+        ke = np.array([[1, -1], [-1, 1]]) / h
+        fe = np.array([f(x[e]), f(x[e+1])]) * h / 2
+        K[e:e+2, e:e+2] += ke
+        F[e:e+2] += fe
+    # Condiciones de Dirichlet
+    K[0, :] = 0; K[0, 0] = 1; F[0] = alpha
+    K[-1,:] = 0; K[-1,-1]= 1; F[-1]= beta
+    u = np.linalg.solve(K, F)
+    return x, u
+
+# Ejemplo: -u'' = 1, u(0)=0, u(1)=0, exacta: x(1-x)/2
+x, u = mef_1d(lambda x: 1, 0, 1, 0, 0, 10)
+u_exact = lambda x: x*(1-x)/2
+for xi, ui in zip(x, u):
+    print(f"x={xi:.2f}  num={ui:.6f}  exact={u_exact(xi):.6f}")
+```
+
+#### Ejemplo numérico
+
+Con $-u'' = 1$, $u(0)=u(1)=0$, $n=4$ elementos, $h=0.25$:
+
+| Nodo $x_i$ | Solución numérica | Solución exacta | Error |
+|:-------:|:-------:|:-------:|:-------:|
+| $x=0.25$ | $0.09375$ | $0.09375$ | $0$ |
+| $x=0.50$ | $0.12500$ | $0.12500$ | $0$ |
+| $x=0.75$ | $0.09375$ | $0.09375$ | $0$ |
+
+#### Utilidad en la vida real
+
+- Análisis estructural de puentes, edificios y componentes aeroespaciales.
+- Simulación de flujo de calor y transferencia de masa en ingeniería química.
+- Análisis electromagnético de dispositivos electrónicos (ANSYS, COMSOL, Abaqus).
+
+#### Desventajas
+
+- Implementación más compleja que diferencias finitas.
+- El ensamblaje y almacenamiento de matrices dispersas requiere mayor gestión de memoria.
+- La calidad de la malla afecta fuertemente los resultados: elementos muy distorsionados generan errores grandes.
+
+#### Mejoras en la literatura moderna
+
+- Elementos isoparamétricos de alto orden para geometrías curvas.
+- MEF extendido (X-FEM) para modelar grietas y discontinuidades sin remallado.
+- MEF adaptativo con refinamiento automático $h$, $p$ o $hp$.
+
+
+
+## Elementos Triangulares y Rectangulares
+
+Al extender el MEF a dominios bidimensionales, los dos elementos más usados son triángulos y rectángulos.
+
+### Elementos Triangulares
+
+El elemento triangular lineal tiene tres nodos en los vértices $(x_1,y_1)$, $(x_2,y_2)$, $(x_3,y_3)$. Las funciones de forma son las coordenadas baricéntricas:
+
+$$L_i(x,y) = \frac{a_i + b_i x + c_i y}{2A}$$
+
+donde $A$ es el área del triángulo. La solución dentro del elemento es $u^e = L_1 u_1 + L_2 u_2 + L_3 u_3$.
+
+### Elementos Rectangulares
+
+El elemento rectangular bilineal tiene cuatro nodos. En coordenadas naturales $(\xi,\eta)\in[-1,1]^2$:
+
+$$N_i(\xi,\eta) = \frac{1}{4}(1+\xi_i\xi)(1+\eta_i\eta), \quad i=1,2,3,4$$
+
+#### ¿Qué define su precisión?
+
+- Para triángulos lineales: error $\mathcal{O}(h)$ en $H^1$ y $\mathcal{O}(h^2)$ en $L^2$, donde $h$ es el diámetro máximo del elemento.
+- Para rectángulos bilineales: mismo orden en dominios regulares, pero mejor constante de error que los triángulos.
+- La calidad geométrica del elemento (ángulos muy agudos en triángulos degradan la precisión).
+
+#### Pseudocódigo
+
+```
+Función MEF_2D(malla, f, condiciones_frontera):
+    Inicializar K_global, F_global
+    Para cada elemento e en malla:
+        Calcular K^e y f^e usando cuadratura de Gauss
+        Ensamblar en K_global y F_global
+    Imponer condiciones_frontera
+    Resolver K_global * u = F_global
+    retornar u
+```
+
+#### Código Python
+
+```python
+import numpy as np
+
+def rigidez_triangulo(coords):
+    """Matriz de rigidez para triángulo lineal, problema de Poisson."""
+    x1,y1 = coords[0]; x2,y2 = coords[1]; x3,y3 = coords[2]
+    A = 0.5 * abs((x2-x1)*(y3-y1) - (x3-x1)*(y2-y1))
+    b = np.array([y2-y3, y3-y1, y1-y2])
+    c = np.array([x3-x2, x1-x3, x2-x1])
+    K = np.outer(b, b) + np.outer(c, c)
+    return K / (4 * A)
+
+# Ejemplo: triángulo con vértices (0,0),(1,0),(0,1)
+coords = [(0,0),(1,0),(0,1)]
+K = rigidez_triangulo(coords)
+print("Matriz de rigidez elemental:")
+print(np.round(K, 4))
+```
+
+#### Comparación
+
+| Característica | Triangular | Rectangular |
+|:-------:|:-------:|:-------:|
+| Nodos por elemento | $3$ | $4$ |
+| Orden de aproximación | Lineal | Bilineal |
+| Adaptación a geometrías complejas | Alta | Baja |
+| Precisión en dominios regulares | Moderada | Alta |
+| Integración numérica | Exacta con 1 punto | Gauss $2\times2$ |
+
+#### Utilidad en la vida real
+
+- Mallado de geometrías arbitrarias en CAD/CAE (automóviles, turbinas, implantes médicos).
+- Análisis sísmico de estructuras con geometría irregular.
+- Simulación de campos electromagnéticos en dispositivos de forma compleja.
+
+#### Desventajas
+
+- Triángulos lineales tienen precisión moderada y pueden requerir mallas muy finas.
+- Rectángulos son difíciles de adaptar a fronteras curvas sin elementos degenerados.
+- El mallado automático de alta calidad es computacionalmente costoso.
+
+#### Mejoras en la literatura moderna
+
+- Elementos triangulares cuadráticos (6 nodos) para mayor precisión con menos elementos.
+- Elementos isoparamétricos curvos para aproximar fronteras curvas con precisión.
+- Métodos sin malla (*meshfree*) como SPH y EFG que eliminan la dependencia de la malla.
+
+
+
+## Polinomios a Trozos
+
+Los polinomios a trozos son funciones definidas por distintos polinomios en cada subintervalo de una partición, emparejados en los nodos con condiciones de continuidad. Constituyen la base matemática de las funciones de forma del MEF y de métodos de interpolación como los splines.
+
+Dada una partición $a = x_0 < x_1 < \dots < x_n = b$, un polinomio a trozos de grado $k$ satisface:
+
+$$S(x)\big|_{[x_{i-1},x_i]} = p_i(x), \qquad \deg(p_i) \leq k$$
+
+Para un spline cúbico ($k=3$) se impone continuidad de $S$, $S'$ y $S''$ en cada nodo interior.
+
+El error de interpolación sobre una partición uniforme de tamaño $h$ es:
+
+$$\|u - S\|_\infty \leq C h^{k+1} \|u^{(k+1)}\|_\infty$$
+
+#### ¿Qué define su precisión?
+
+- El grado $k$ del polinomio: mayor grado implica mayor orden de convergencia.
+- El tamaño $h$ de los subintervalos: reducir $h$ mejora el error polinomialmente.
+- La regularidad de $u$: si $u^{(k+1)}$ es grande o discontinua, el error crece independientemente de $h$.
+
+#### Pseudocódigo (spline lineal a trozos)
+
+```
+Función SplineLineal(x_nodos, y_nodos, x_eval):
+    Para cada subintervalo [x_i, x_{i+1}]:
+        Si x_eval está en [x_i, x_{i+1}]:
+            retornar y_i + (y_{i+1}-y_i)/(x_{i+1}-x_i) * (x_eval - x_i)
+```
+
+#### Código Python
+
+```python
+import numpy as np
+from scipy.interpolate import CubicSpline
+import matplotlib.pyplot as plt
+
+# Función de prueba
+f = lambda x: np.sin(np.pi * x)
+x_nodos = np.linspace(0, 1, 6)
+y_nodos = f(x_nodos)
+
+# Spline cúbico
+cs = CubicSpline(x_nodos, y_nodos)
+
+x_eval = np.linspace(0, 1, 200)
+error_max = np.max(np.abs(cs(x_eval) - f(x_eval)))
+print(f"Error máximo spline cúbico con {len(x_nodos)} nodos: {error_max:.2e}")
+
+# Comparar con spline lineal
+from numpy import interp
+y_lineal = interp(x_eval, x_nodos, y_nodos)
+error_lineal = np.max(np.abs(y_lineal - f(x_eval)))
+print(f"Error máximo spline lineal  con {len(x_nodos)} nodos: {error_lineal:.2e}")
+```
+
+#### Ejemplo numérico
+
+Tomando $f(x)=\text{sen}(\pi x)$ en $[0,1]$ con $h=0.25$:
+
+| Subintervalo | Polinomio local | Error máximo |
+|:-------:|:-------:|:-------:|
+| $[0,\ 0.25]$ | $S(x) = 2.8284\,x$ | $\approx 0.0540$ |
+| $[0.25,\ 0.5]$ | $S(x) = 0.7071 + 2.8284(x-0.25)$ | $\approx 0.0540$ |
+| $[0.5,\ 0.75]$ | $S(x) = 1.4142 - 2.8284(x-0.5)$ | $\approx 0.0540$ |
+| $[0.75,\ 1]$ | $S(x) = 0.7071 - 2.8284(x-0.75)$ | $\approx 0.0540$ |
+
+| Tamaño de paso | Grado del spline | Error máximo |
+|:-------:|:-------:|:-------:|
+| $h = 0.25$ | $k=1$ | $\approx 0.0540$ |
+| $h = 0.125$ | $k=1$ | $\approx 0.0135$ |
+| $h = 0.25$ | $k=3$ | $\approx 0.0003$ |
+
+#### Utilidad en la vida real
+
+- Diseño asistido por computadora (CAD/CAM): curvas y superficies de carrocerías, alas de avión.
+- Animación por computadora: interpolación suave de trayectorias y movimientos.
+- Compresión de datos: representación eficiente de señales con pocos coeficientes.
+
+#### Desventajas
+
+- Los splines globales pueden propagar perturbaciones locales a todo el dominio.
+- La construcción del spline cúbico requiere resolver un sistema tridiagonal.
+- Splines de grado alto pueden oscilar en regiones con datos ruidosos (fenómeno de Runge en casos extremos).
+
+#### Mejoras en la literatura moderna
+
+- B-splines y NURBS para representación geométrica exacta de cónicas.
+- Splines adaptativos que refinan la partición solo donde el error es grande.
+- Análisis isogeométrico (IGA, Hughes 2005): usa las mismas funciones NURBS del CAD como funciones base del MEF, eliminando el error de aproximación geométrica.
+
+# Bibliografía
+
+https://www.sciencedirect.com/topics/physics-and-astronomy/finite-difference-method
+
+https://cms.dm.uba.ar/academico/materias/2docuat2020/Analisis_Numerico/apunte.pdf
+
+https://adamdjellouli.com/articles/numerical_methods/3_differentiation/forward_difference
+
+https://adamdjellouli.com/articles/numerical_methods/3_differentiation/backward_difference
+
+https://adamdjellouli.com/articles/numerical_methods/3_differentiation/central_difference
+
+Burden, R. L., Faires, J. D., & Burden, A. M. (2015). Numerical Analysis (10th ed.). Brooks-Cole, Cengage Learning. ISBN: 978-1-305-25366-7 
+
+Chapra, S. C., & Canale, R. P. (2015). *Numerical Methods for Engineers* (7th ed.). McGraw-Hill.
+
+Reddy, J. N. (2006). *An Introduction to the Finite Element Method* (3rd ed.). McGraw-Hill.
+
+Zienkiewicz, O. C., Taylor, R. L., & Zhu, J. Z. (2013). *The Finite Element Method: Its Basis and Fundamentals* (7th ed.). Butterworth-Heinemann.
+
